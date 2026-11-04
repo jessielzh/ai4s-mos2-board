@@ -62,10 +62,12 @@ dd { margin: 0; }
   <p class="eyebrow">AI4S · MoS₂ CVD growth · two-zone temperature program</p>
   <h1>MoS₂ Growth Loop</h1>
   <p class="muted" id="sub">Loading…</p>
+  <p class="muted">v2 reconstructs the growth masks from the original images using the historical segmentation method. The archive provides v1 measurements. The original per-image masks were not supplied. Recomputed coverage can differ from v1.</p>
   <div id="panels"></div>
   <section>
     <details>
       <summary>Metric definitions</summary>
+      <p class="muted">Definitions follow the October 28, 2026 optical morphology report. Each historical run uses the views and magnification listed under All runs. Rho summaries pool objects with positive contour area. They include slightly clipped objects when boundary contact pixels divided by contour perimeter in pixels is at most 0.05. Shape summaries use only objects clear of image edges and masked-out areas. Physical units use the historical image calibration. Coverage and densities are simple means across views.</p>
       <dl id="defs"></dl>
     </details>
     <details>
@@ -73,24 +75,56 @@ dd { margin: 0; }
       <div class="scroll"><table><thead id="thead"></thead><tbody id="rows"></tbody></table></div>
     </details>
   </section>
-  <p class="muted">One row per growth run. Process and reasoning are discussed in the weekly meeting.</p>
+  <p class="muted">One row per growth record from historical_20261016. Compare runs at the same magnification. A dash marks an unavailable measurement.</p>
 </main>
 <div id="tip"></div>
 
 <script>
 // The metrics on this board. Changed only after the weekly meeting agrees; bump VERSION
 // and recompute earlier runs under the new definitions in data.csv.
-const VERSION = "v1";
+const VERSION = "v2";
 const METRICS = [
-  { key: "coverage", name: "Coverage", pct: true, better: "higher", target: 1,
-    def: "Fraction of the imaged substrate covered by MoS₂. Edge set at half the flake contrast, so it does not move with blur or pixel size." },
-  { key: "size_um", name: "Region size L₅₀,w", unit: "µm", better: "higher", target: 1000,
-    def: "Area-weighted median size: half of the covered area lies in flakes or connected regions at least this large (edge length of the equal-area triangle). Robust to field size, unlike the maximum. As flakes merge into a film it approaches the film size; for a film larger than the field it needs a 5× overview." },
-  { key: "thick_frac", name: "Thick / multilayer fraction", pct: true, better: "lower",
-    def: "Share of the covered area clearly darker than the flake body (contrast above 1.5 × its 25th percentile): thick centres and multilayer patches." },
-  { key: "tile_cv", name: "Non-uniformity (tile-CV)", better: "lower",
-    def: "Coefficient of variation of coverage over 25 µm × 25 µm tiles. 0 = evenly covered." },
+  { key: "rho_p50", name: "Rho P50", unit: "µm", direction: "larger objects", extreme: "highest",
+    def: "Median of the eligible objects’ mean contour radii. Each radius is the mean distance from an object’s contour pixels to its area centroid truncated to integer pixel coordinates. Compare sizes at similar coverage, shape and optical layer composition." },
+  { key: "rho_p90", name: "Rho P90", unit: "µm", direction: "larger objects", extreme: "highest",
+    def: "90th percentile of the same object radii. Each object has equal weight. Percentiles use linear interpolation across all eligible objects in the run." },
+  { key: "rho_log_std", name: "Rho Log Std", direction: "lower = narrower spread", extreme: "lowest",
+    def: "Sample standard deviation of ln(1 + Rho/µm), over at least two eligible objects. A narrow spread can occur even when all objects are small." },
+  { key: "coverage_fraction", name: "Coverage Fraction", pct: true, direction: "more projected coverage", extreme: "highest",
+    def: "Mean across views of the union of optically segmented growth pixels divided by the number of valid image pixels in each view. Thick regions or residue can raise this optical estimate. Assess continuity and layer composition separately." },
+  { key: "count_density", name: "Count Density", unit: "mm⁻²", direction: "interpret with size and coverage",
+    def: "Detected objects per mm² of valid analysis area, averaged across views. Counts include objects that touch a boundary. Overlapping objects, coalescence and the smallest detectable feature affect counts." },
+  { key: "monolayer_dominance", name: "Monolayer Dominance", pct: true, direction: "higher at comparable coverage", extreme: "highest", layer: true,
+    def: "Monolayer-like area divided by classified growth area. Read alongside the unknown-area fraction and total coverage. A valid optical layer map and positive classified growth area are required." },
+  { key: "multilayer_fraction_of_growth", name: "Multilayer Fraction of Growth", pct: true, direction: "lower at comparable coverage", extreme: "lowest", layer: true,
+    def: "Multilayer-like area divided by classified growth area. It complements Monolayer Dominance when both are defined. These optical classes depend on contrast, exposure and substrate." },
+  { key: "solidity", name: "Solidity", direction: "higher = more convex", extreme: "highest",
+    def: "Mean of object area divided by convex hull area for complete objects. Values near 1 indicate little concavity." },
+  { key: "roughness", name: "Roughness", direction: "lower = smoother contour", extreme: "lowest",
+    def: "Mean of max(0, perimeter / convex hull perimeter − 1) for complete objects. This measures a two-dimensional contour at the image resolution." },
+  { key: "gamma", name: "Gamma", direction: "depends on shape goal",
+    def: "Mean of 0.5 × Gamma Tri + 0.5 × (1 − Solidity) for complete objects, clipped to [0, 1]. Low values favour convex shapes that fill their smallest enclosing triangle." },
 ];
+
+const OTHER_METRICS = [
+  { key: "rho_mean", name: "Mean Rho", unit: "µm", def: "Arithmetic mean of the eligible objects’ mean contour radii." },
+  { key: "rho_std", name: "Rho Std", unit: "µm", def: "Sample standard deviation of Rho across at least two eligible objects." },
+  { key: "rho_p10", name: "Rho P10", unit: "µm", def: "10th percentile of eligible object radii. Sensitive to the small-object detection limit." },
+  { key: "rho_p95", name: "Rho P95", unit: "µm", def: "95th percentile of eligible object radii. Inspect large objects for merging and truncation." },
+  { key: "rho_top3_median", name: "Rho Top3 Median", unit: "µm", def: "Median of the three largest eligible radii, using all available radii if fewer than three qualify." },
+  { key: "rho_max_observed", name: "Rho Max Observed", unit: "µm", def: "Largest eligible object radius observed in the run. One extreme observation can determine this value." },
+  { key: "small_flake_fraction", name: "Small Flake Fraction", pct: true, def: "Share of eligible objects with Rho below 5 µm, by count." },
+  { key: "feret_max_mean", name: "Mean Feret Max", unit: "µm", def: "Mean of the largest visible spans of eligible objects. Each span is the greatest distance between two convex hull vertices." },
+  { key: "mean_count", name: "Count per View", def: "Mean number of detected objects per view. Compare only with the same image area and detection settings." },
+  { key: "counting_frame_density", name: "Counting Frame Density", unit: "mm⁻²", def: "Mean of the number of object centroids in the valid part of an inset counting frame divided by that valid area in mm². The default inset is 2% of the shorter image side rounded to pixels, with a minimum of 2 pixels." },
+  { key: "unknown_layer_area_ratio", name: "Unknown Layer Area", pct: true, def: "Area assigned to the unknown class divided by the entire analysed layer-map area. A missing layer map leaves this quantity unavailable." },
+  { key: "gamma_tri", name: "Gamma Tri", def: "Mean of 1 − object area / minimum enclosing triangle area for complete objects, clipped to [0, 1] per object." },
+  { key: "gamma_std", name: "Gamma Std", def: "Sample standard deviation of Gamma across at least two complete objects." },
+  { key: "circularity", name: "Circularity", def: "Mean of 4π × area / perimeter² for complete objects, clipped to [0, 1] per object. Values near 1 indicate round shapes." },
+  { key: "aspect_ratio", name: "Aspect Ratio", def: "Mean major-to-minor axis ratio of complete objects. Axes come from a fitted ellipse, or the minimum-area bounding rectangle when the ellipse cannot be fitted reliably." },
+  { key: "anisotropy", name: "Anisotropy", def: "Mean of 1 − 1 / aspect ratio for complete objects. Values near 0 describe nearly equal projected axes." },
+];
+const FIELDS = [...METRICS, ...OTHER_METRICS];
 
 function parseCSV(text) {
   const lines = text.trim().split(/\r?\n/).filter(l => l.trim());
@@ -105,11 +139,12 @@ function parseCSV(text) {
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function fmt(v, m) {
-  if (v == null || isNaN(v)) return "—";
-  if (m.pct) return (v * 100).toFixed(v > 0 && v < 0.1 ? 1 : 0) + "%";
-  return v.toLocaleString("en-US", { maximumFractionDigits: v < 10 ? 2 : (v < 100 ? 1 : 0) });
+  if (!Number.isFinite(v)) return "—";
+  const value = m.pct ? v * 100 : v;
+  return value.toLocaleString("en-US", { maximumSignificantDigits: 3 }) + (m.pct ? "%" : "");
 }
-const num = s => (s === undefined || s === "") ? null : Number(s);
+const num = s => (s == null || s === "") ? null : Number(s);
+const metricLabel = m => m.unit ? `${m.name} (${m.unit})` : m.name;
 
 function render(all) {
   // runs without a growth date (historical runs, date not yet known) come first, in run-number order
@@ -120,20 +155,21 @@ function render(all) {
     ? `${runs.length} runs${dated.length ? ` · last run ${dated[dated.length - 1].date}` : ""} · metrics ${VERSION}` : "No runs yet.";
 
   document.getElementById("panels").innerHTML = METRICS.map(m => {
-    const pts = cur.map((r, x) => ({ x, r, v: num(r[m.key]) })).filter(p => p.v != null && !isNaN(p.v));
-    if (!pts.length) return "";
-    const last = pts[pts.length - 1].v;
-    const best = m.better === "higher" ? Math.max(...pts.map(p => p.v)) : Math.min(...pts.map(p => p.v));
+    const pts = cur.map((r, x) => ({ x, r, v: num(r[m.key]) })).filter(p => Number.isFinite(p.v));
+    const last = cur.length ? num(cur[cur.length - 1][m.key]) : null;
+    const values = pts.map(p => p.v);
+    const extreme = m.extreme === "highest" ? Math.max(...values) : Math.min(...values);
+    const status = m.layer ? "The historical images have no optical layer map. Unknown Layer Area is also unavailable (—)." : "No eligible measurement.";
     return `<section>
-      <div class="head"><h2>${esc(m.name)}${m.unit ? ` (${m.unit})` : ""} <span class="muted">· ${m.better} is better</span></h2>
-      <div class="vals"><div><b>${fmt(last, m)}</b><span>latest</span></div><div><b>${fmt(best, m)}</b><span>best</span></div>${m.target != null ? `<div><b>${fmt(m.target, m)}</b><span>target</span></div>` : ""}</div></div>
-      ${chart(pts, cur, m)}</section>`;
+      <div class="head"><h2>${esc(metricLabel(m))} <span class="muted">· ${esc(m.direction)}</span></h2>
+      <div class="vals"><div><b>${fmt(last, m)}</b><span>latest</span></div>${pts.length && m.extreme ? `<div><b>${fmt(extreme, m)}</b><span>${m.extreme}</span></div>` : ""}</div></div>
+      ${pts.length ? chart(pts, cur, m) : `<p class="muted">${status}</p>`}</section>`;
   }).join("");
 
-  document.getElementById("defs").innerHTML = METRICS.map(m => `<dt>${esc(m.name)}</dt><dd>${esc(m.def)}</dd>`).join("");
-  document.getElementById("thead").innerHTML = `<tr><th>Date</th><th>Run</th>${METRICS.map(m => `<th>${esc(m.name)}</th>`).join("")}<th>Metrics</th><th>Note</th></tr>`;
+  document.getElementById("defs").innerHTML = FIELDS.map(m => `<dt>${esc(metricLabel(m))}</dt><dd>${esc(m.def)}</dd>`).join("");
+  document.getElementById("thead").innerHTML = `<tr><th>Date</th><th>Run</th>${FIELDS.map(m => `<th>${esc(metricLabel(m))}</th>`).join("")}<th>Metrics</th><th>Note</th></tr>`;
   document.getElementById("rows").innerHTML = runs.slice().reverse().map(r =>
-    `<tr><td>${esc(r.date || "—")}</td><td>${esc(r.run)}</td>${METRICS.map(m => `<td>${fmt(num(r[m.key]), m)}</td>`).join("")}<td>${esc(r.metric_version)}</td><td class="note">${esc(r.note || "")}</td></tr>`).join("");
+    `<tr><td>${esc(r.date || "—")}</td><td>${esc(r.run)}</td>${FIELDS.map(m => `<td>${fmt(r.metric_version === VERSION ? num(r[m.key]) : null, m)}</td>`).join("")}<td>${esc(r.metric_version)}</td><td class="note">${esc(r.note || "")}</td></tr>`).join("");
   bindTips();
 }
 
@@ -157,7 +193,11 @@ function chart(pts, runs, m) {
     if (x % every === 0 || x === runs.length - 1)
       g += `<text class="tick" x="${sx(x)}" y="${H - 22}" text-anchor="middle">${esc(r.run)}</text><text class="tick" x="${sx(x)}" y="${H - 8}" text-anchor="middle">${esc(r.date.slice(5))}</text>`;
   });
-  const line = `<polyline class="series" points="${pts.map(p => `${sx(p.x)},${sy(p.v)}`).join(" ")}"/>`;
+  const path = pts.map((p, i) => {
+    const command = i > 0 && pts[i - 1].x === p.x - 1 ? "L" : "M";
+    return `${command}${sx(p.x)},${sy(p.v)}`;
+  }).join(" ");
+  const line = `<path class="series" d="${path}"/>`;
   const dots = pts.map(p => {
     const tip = esc(JSON.stringify({ t: p.r.date ? `${p.r.run} · ${p.r.date}` : p.r.run, v: `${m.name}: ${fmt(p.v, m)}${m.unit ? " " + m.unit : ""}`, n: p.r.note || "" }));
     return `<circle class="dot" cx="${sx(p.x)}" cy="${sy(p.v)}" r="4.5"/><circle class="hit" cx="${sx(p.x)}" cy="${sy(p.v)}" r="14" data-tip="${tip}"/>`;
