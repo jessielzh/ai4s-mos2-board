@@ -63,78 +63,115 @@ dd { margin: 0; }
   border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); display: none;
   max-width: min(420px, calc(100vw - 16px)); overflow-wrap: anywhere; }
 #tip b { font-size: 14px; }
+
+#total-score { border-top: 3px solid var(--ink); }
+#total-score h2 { font-size: 21px; }
+.score-head { align-items: center; }
+.score-head label { display: inline-flex; align-items: center; gap: 7px; }
+select { max-width: 100%; color: var(--ink); background: var(--card); border: 1px solid var(--line);
+  border-radius: 5px; padding: 4px 7px; font: inherit; }
+.score-values { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 32px; margin: 12px 0 6px; }
+.score-values p { margin: 0; }
+#score-number { font-size: clamp(32px, 5vw, 42px); font-weight: 650; letter-spacing: -.04em; }
+#score-number, #score-high { font-variant-numeric: tabular-nums; line-height: 1.18; }
+#score-high { font-size: 21px; }
+#score-coverage { color: var(--ink2); }
+#total-score .legend { margin-bottom: 8px; }
+.legend .gap-key::before { content: "×"; background: none; width: auto; height: auto; font-weight: 600; }
+#total-score details { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+#formulas dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 14px; margin: 12px 0; }
+#formulas dt { margin: 0; }
+.equation { font-variant-numeric: lining-nums tabular-nums; color: var(--ink); }
+.term { display: inline-block; }
+.equation sup, .equation sub { line-height: 0; }
+#formulas .muted { font-size: 12px; }
+@media (max-width: 480px) {
+  #formulas dl { grid-template-columns: 1fr; gap: 2px; }
+  #formulas dt:not(:first-child) { margin-top: 7px; }
+}
+.missing-mark { fill: var(--muted); font-size: 13px; }
+.hit:focus-visible, .missing-hit:focus-visible { outline: 1px solid var(--ink); }
+.missing-hit { fill: transparent; cursor: pointer; }
+a { color: var(--series); }
+@media (max-width: 480px) {
+  main { padding-top: 18px; }
+  section { padding: 12px; }
+}
+
 </style>
 </head>
 <body>
 <main>
   <p class="eyebrow">AI4S · MoS₂ CVD growth · two-zone temperature program</p>
   <h1>MoS₂ Growth Loop</h1>
-  <p class="muted" id="sub">Loading…</p>
-  <p class="muted legend" aria-label="Temperature-program design origin"><span>Other / unrecorded design origin</span><span class="ai-mark">AI-designed temperature program</span></p>
-  <p class="muted">Historical v2 rows reconstruct the original-image growth masks; the archive provides v1 measurements. New runs use selected images or an accepted main mosaic. Each run's note identifies the measured area and any colour correction.</p>
-  <div id="panels"></div>
-  <section>
-    <details>
-      <summary>Metric definitions</summary>
-      <p class="muted">Definitions follow the October 28, 2026 optical morphology report. Each run's note identifies its input and scale. Rho summaries pool objects with positive contour area. They include slightly clipped objects when boundary contact pixels divided by contour perimeter in pixels is at most 0.05. Shape summaries use only objects clear of image edges and masked-out areas. Physical units depend on the recorded image calibration. Coverage and densities are simple means across selected images; a selected main mosaic contributes one image with overlaps counted once. Input selection and image scale affect comparisons.</p>
-      <dl id="defs"></dl>
-    </details>
-    <details>
-      <summary>All runs</summary>
-      <div class="scroll"><table><thead id="thead"></thead><tbody id="rows"></tbody></table></div>
+  <p class="muted" id="sub" role="status">Loading…</p>
+  <section id="total-score" aria-labelledby="score-title" hidden>
+    <div class="head score-head">
+      <h2 id="score-title">Total morphology score</h2>
+      <label class="muted" for="score-run">Run <select id="score-run"></select></label>
+    </div>
+    <div class="score-values">
+      <div>
+        <p class="muted" id="score-which"></p>
+        <strong id="score-number" aria-live="polite"></strong>
+      </div>
+      <div>
+        <p class="muted" id="score-high-label"></p>
+        <b id="score-high"></b>
+      </div>
+    </div>
+    <p class="muted" id="score-status"></p>
+    <p class="muted" id="score-coverage"></p>
+    <div id="score-chart"></div>
+    <p class="muted legend" aria-label="Chart legend"><span>Other / unrecorded design origin</span><span class="ai-mark">AI-designed temperature program</span><span class="gap-key">Total unavailable</span></p>
+    <details id="formulas"><summary>Score formulas</summary>
+      <dl>
+        <dt>Total</dt>
+        <dd id="eq-total">
+          <div class="equation">T = (W / 0.98) × <span class="term">∏<sub>i</sub> F(s<sub>i</sub>)<sup>wᵢ/W</sup></span></div>
+          <div class="equation">W = ∑<sub>i</sub> w<sub>i</sub> over measured components. T requires resolvable flakes and W ≥ 0.49.</div>
+          <div class="muted">With all four components below, W = 0.40 + 0.18 + 0.08 + 0.10 = 0.76. The monolayer term (0.22) is unmeasured.</div>
+        </dd>
+        <dt>Functions</dt>
+        <dd class="equation">
+          <div>L(x; a, b) = <span class="term">min(1, max(0, (x − a) / (b − a)))</span></div>
+          <div>F(x) = max(x, 0.001)</div>
+        </dd>
+        <dt>Size · 0.40</dt>
+        <dd id="eq-size">
+          <div class="equation">S = <span class="term">F(L(ρ<sub>90</sub>; 10, 90))<sup>0.55</sup></span>
+            · <span class="term">F(L(ρ<sub>50</sub>; 5, 45))<sup>0.30</sup></span>
+            · <span class="term">F(L(ρ<sub>10</sub>; 2, 12))<sup>0.15</sup></span></div>
+          <div class="muted">ρ<sub>p</sub> = pth percentile of mean contour radius (µm).</div>
+        </dd>
+        <dt>Sparsity · 0.18</dt>
+        <dd id="eq-sparsity">
+          <div class="equation">D = min(<span class="term">L(d; 0.5, 5),</span> <span class="term">L(d; 120, 30))</span></div>
+          <div class="muted">d = centroids inside the frame / valid frame area (mm⁻²).</div>
+        </dd>
+        <dt>Coverage · 0.08</dt>
+        <dd id="eq-coverage">
+          <div class="equation">C = min(<span class="term">L(f; 0.005, 0.18),</span> <span class="term">L(f; 0.70, 0.35))</span></div>
+          <div class="muted">f = foreground area / valid imaged area (0–1).</div>
+        </dd>
+        <dt>Regularity · 0.10</dt>
+        <dd class="equation" id="eq-regularity">R = <span class="term">0.40 L(solidity; 0.75, 0.97)</span>
+          + <span class="term">0.30 L(roughness; 0.30, 0.05)</span>
+          + <span class="term">0.30 L(γ; 0.30, 0.05)</span></dd>
+      </dl>
     </details>
   </section>
-  <p class="muted">One row per growth record. Compare runs at the same image scale and check the input notes. Mosaic measurements describe the retained imaged area, not verified whole-substrate coverage. A dash marks an unavailable measurement.</p>
+  <div id="panels"></div>
+  <section id="records" hidden>
+    <details id="all-runs"><summary>All runs</summary>
+      <div class="scroll"><table><thead id="thead"></thead><tbody id="rows"></tbody></table></div>
+    </details>
+    <p class="muted"><a href="data.csv" download>Download run data (CSV)</a></p>
+  </section>
 </main>
-<div id="tip"></div>
-
+<div id="tip" role="tooltip"></div>
+<script type="application/json" id="snapshot">[{"date":"2026-06-26","run":"E085","objective_score":"0.06600063994114888","status":"partial","score_missing_reason":"","size_score":"0.028652953388420905","sparsity_score":"0.22394114053728564","coverage_score":"0.15897099121500644","regularity_score":"0.7042517160447662","measured_weight_fraction":"0.7755102040816326","rho_p10":"1.107676614411879","rho_p50":"5.515339875577066","rho_p90":"18.851480675621282","counting_frame_density":"99.84529735164429","coverage_fraction":"0.032819923462626126","solidity":"0.8941516838599837","roughness":"0.0781885224739021","gamma":"0.1533466897008892","metric_version":"v2.4","design_origin":"","sop_id":"salt_assisted_current_v1"},{"date":"2026-06-29","run":"E086","objective_score":"0.003220239576243495","status":"partial","score_missing_reason":"","size_score":"0.0010000000000000002","sparsity_score":"0.0","coverage_score":"0.25831123554082547","regularity_score":"0.5879906609430289","measured_weight_fraction":"0.7755102040816326","rho_p10":"0.7459130725223634","rho_p50":"0.9071123517387701","rho_p90":"1.4016643273808","counting_frame_density":"3284.2501807461945","coverage_fraction":"0.05020446621964445","solidity":"0.8802811960329862","roughness":"0.05544847079760146","gamma":"0.251955063315005","metric_version":"v2.4","design_origin":"","sop_id":"salt_assisted_current_v1"},{"date":"2026-06-29","run":"E087","objective_score":"","status":"unavailable","score_missing_reason":"Film-like morphology prevents individual-flake sizing and counting.","size_score":"","sparsity_score":"","coverage_score":"","regularity_score":"","measured_weight_fraction":"","rho_p10":"","rho_p50":"","rho_p90":"","counting_frame_density":"","coverage_fraction":"","solidity":"","roughness":"","gamma":"","metric_version":"v2.4","design_origin":"","sop_id":"salt_assisted_current_v1"},{"date":"2026-06-30","run":"E089","objective_score":"0.029007585433337556","status":"partial","score_missing_reason":"","size_score":"0.057529246548574275","sparsity_score":"0.0","coverage_score":"0.7864829576979807","regularity_score":"0.3963845186736956","measured_weight_fraction":"0.7755102040816326","rho_p10":"1.002532923345436","rho_p50":"9.377562541589391","rho_p90":"19.78614758418725","counting_frame_density":"294.9990170965927","coverage_fraction":"0.14263451759714663","solidity":"0.8480029780630625","roughness":"0.16742796888415923","gamma":"0.25074095958937087","metric_version":"v2.4","design_origin":"","sop_id":"salt_assisted_current_v1"},{"date":"2026-06-30","run":"E088","objective_score":"","status":"unavailable","score_missing_reason":"Film-like morphology prevents individual-flake sizing and counting.","size_score":"","sparsity_score":"","coverage_score":"","regularity_score":"","measured_weight_fraction":"","rho_p10":"","rho_p50":"","rho_p90":"","counting_frame_density":"","coverage_fraction":"","solidity":"","roughness":"","gamma":"","metric_version":"v2.4","design_origin":"","sop_id":"salt_assisted_current_v1"},{"date":"2026-07-03","run":"E090","objective_score":"0.011148211204716405","status":"partial","score_missing_reason":"","size_score":"0.011294351862662253","sparsity_score":"0.0","coverage_score":"0.8353126792885829","regularity_score":"0.17740660657380303","measured_weight_fraction":"0.7755102040816326","rho_p10":"0.7761700987551082","rho_p50":"5.200772492664058","rho_p90":"12.724041439736679","counting_frame_density":"537.7872900785236","coverage_fraction":"0.151179718875502","solidity":"0.8060418073428902","roughness":"0.23707299049590688","gamma":"0.31083268575407613","metric_version":"v2.4","design_origin":"","sop_id":"salt_assisted_current_v1"},{"date":"2026-07-15","run":"E091","objective_score":"0.00315221661137621","status":"partial","score_missing_reason":"","size_score":"0.0010000000000000002","sparsity_score":"0.0","coverage_score":"0.26916637698764206","regularity_score":"0.4837268921694231","measured_weight_fraction":"0.7755102040816326","rho_p10":"0.7610682530450025","rho_p50":"1.0088748844174307","rho_p90":"2.1750548183846647","counting_frame_density":"785.4664992531624","coverage_fraction":"0.05210411597283736","solidity":"0.8436982656254585","roughness":"0.0694205679470066","gamma":"0.26944075770795667","metric_version":"v2.4","design_origin":"","sop_id":"salt_assisted_current_v1"},{"date":"2026-07-15","run":"E092","objective_score":"0.0036884532027796346","status":"partial","score_missing_reason":"","size_score":"0.0010000000000000002","sparsity_score":"0.0","coverage_score":"1.0","regularity_score":"0.5586648979499323","measured_weight_fraction":"0.7755102040816326","rho_p10":"0.8639644720113547","rho_p50":"1.3125236680771073","rho_p90":"2.666874327062026","counting_frame_density":"25511.553099749304","coverage_fraction":"0.2540259615233151","solidity":"0.8892001684242072","roughness":"0.09701300077978227","gamma":"0.24834226369255785","metric_version":"v2.4","design_origin":"","sop_id":"salt_assisted_current_v1"},{"date":"2026-07-25","run":"E093","objective_score":"0.0033818255060828243","status":"partial","score_missing_reason":"","size_score":"0.0010000000000000002","sparsity_score":"0.0","coverage_score":"0.5096813263812903","regularity_score":"0.49527337354624584","measured_weight_fraction":"0.7755102040816326","rho_p10":"0.9482552837663667","rho_p50":"3.805808940314837","rho_p90":"8.29326447490765","counting_frame_density":"335.18404240565116","coverage_fraction":"0.0941942321167258","solidity":"0.8743079996669031","roughness":"0.11609536509982751","gamma":"0.25952227765239655","metric_version":"v2.4","design_origin":"","sop_id":"salt_assisted_current_v1"},{"date":"2026-07-27","run":"E094","objective_score":"0.0037922424793073073","status":"partial","score_missing_reason":"","size_score":"0.0010000000000000002","sparsity_score":"0.0","coverage_score":"1.0","regularity_score":"0.6898349983140453","measured_weight_fraction":"0.7755102040816326","rho_p10":"0.890707546015739","rho_p50":"1.5686924958309287","rho_p90":"2.9080451259181395","counting_frame_density":"15715.126568947986","coverage_fraction":"0.2128952098857404","solidity":"0.920806363693148","roughness":"0.05870981277143104","gamma":"0.22522520938072516","metric_version":"v2.4","design_origin":"","sop_id":"salt_assisted_current_v1"},{"date":"2026-07-28","run":"E095","objective_score":"0.0034083179282998572","status":"partial","score_missing_reason":"","size_score":"0.0010000000000000002","sparsity_score":"0.0","coverage_score":"0.6946063262940914","regularity_score":"0.41025004651930885","measured_weight_fraction":"0.7755102040816326","rho_p10":"1.3910945867780393","rho_p50":"3.0715124384882535","rho_p90":"7.711122054752125","counting_frame_density":"1748.038593902781","coverage_fraction":"0.456887785797068","solidity":"0.8453487653510509","roughness":"0.11960822992452624","gamma":"0.28298455759885405","metric_version":"v2.4","design_origin":"","sop_id":"salt_assisted_current_v1"},{"date":"2026-10-26","run":"X1","objective_score":"0.0036886829404510412","status":"partial","score_missing_reason":"","size_score":"0.0010000000000000002","sparsity_score":"0.0","coverage_score":"0.6946414229712647","regularity_score":"0.7480806449902627","measured_weight_fraction":"0.7755102040816326","rho_p10":"1.30607318053744","rho_p50":"2.0675099871988882","rho_p90":"3.2737764680997414","counting_frame_density":"5688.438607561604","coverage_fraction":"0.12656224901997132","solidity":"0.9455768188963909","roughness":"0.03617361695242447","gamma":"0.22292797598749453","metric_version":"v2.4","design_origin":"ai","sop_id":"salt_assisted_current_v1"},{"date":"2026-11-06","run":"X2","objective_score":"0.0035109724051457327","status":"partial","score_missing_reason":"","size_score":"0.0010000000000000002","sparsity_score":"0.0","coverage_score":"0.7960189066456516","regularity_score":"0.46094014049040444","measured_weight_fraction":"0.7755102040816326","rho_p10":"0.8625237250804713","rho_p50":"1.918067314996221","rho_p90":"5.8692276592550385","counting_frame_density":"2448.1438096061033","coverage_fraction":"0.14430330866298902","solidity":"0.8555245219626557","roughness":"0.10074598830780945","gamma":"0.275022867287544","metric_version":"v2.4","design_origin":"ai","sop_id":"salt_assisted_current_v1"},{"date":"2026-11-08","run":"X3","objective_score":"0.0026734658903498428","status":"partial","score_missing_reason":"","size_score":"0.0010000000000000002","sparsity_score":"0.0","coverage_score":"0.05172636005969341","regularity_score":"0.5175265800787409","measured_weight_fraction":"0.7755102040816326","rho_p10":"0.8130642836093883","rho_p50":"0.9705861475571809","rho_p90":"3.8222092942980677","counting_frame_density":"615.6086313597946","coverage_fraction":"0.014052113010446345","solidity":"0.8730997331011151","roughness":"0.0889763494462194","gamma":"0.2662662476110649","metric_version":"v2.4","design_origin":"ai","sop_id":"salt_assisted_current_v1"},{"date":"2026-11-23","run":"261123.01","objective_score":"0.009088404938331483","status":"partial","score_missing_reason":"","size_score":"0.007143279780993768","sparsity_score":"0.0","coverage_score":"0.5632535467107251","regularity_score":"0.32172689556739625","measured_weight_fraction":"0.7755102040816326","rho_p10":"0.7880566207514419","rho_p50":"1.4750739911631818","rho_p90":"12.855164846658578","counting_frame_density":"618.5783309270143","coverage_fraction":"0.1035693706743769","solidity":"0.8133395243277185","roughness":"0.14490888489886242","gamma":"0.28295434504909295","metric_version":"v2.4","design_origin":"ai","sop_id":"salt_assisted_current_v1"},{"date":"2026-11-28","run":"261128.01","objective_score":"0.003572255267282109","status":"partial","score_missing_reason":"","size_score":"0.0010000000000000002","sparsity_score":"0.0","coverage_score":"0.7688581208658088","regularity_score":"0.5405312378097049","measured_weight_fraction":"0.7755102040816326","rho_p10":"0.9909918839231144","rho_p50":"1.6214833378644895","rho_p90":"4.068640582586771","counting_frame_density":"4274.626537772931","coverage_fraction":"0.13955017115151655","solidity":"0.8830029966191204","roughness":"0.08713485295837806","gamma":"0.26394214071401995","metric_version":"v2.4","design_origin":"ai","sop_id":"salt_assisted_current_v1"},{"date":"2026-11-28","run":"261128.02","objective_score":"","status":"unavailable","score_missing_reason":"Individual flake boundaries cannot be resolved reliably in the survey images.","size_score":"","sparsity_score":"","coverage_score":"","regularity_score":"","measured_weight_fraction":"","rho_p10":"","rho_p50":"","rho_p90":"","counting_frame_density":"","coverage_fraction":"","solidity":"","roughness":"","gamma":"","metric_version":"v2.4","design_origin":"ai","sop_id":"salt_assisted_current_v1"}]</script>
 <script>
-// The metrics on this board. Changed only after the weekly meeting agrees; bump VERSION
-// and recompute earlier runs under the new definitions in data.csv.
-const VERSION = "v2";
-const METRICS = [
-  { key: "rho_p50", name: "Rho P50", unit: "µm", direction: "larger objects", extreme: "highest",
-    def: "Median of the eligible objects’ mean contour radii. Each radius is the mean distance from an object’s contour pixels to its area centroid truncated to integer pixel coordinates. Compare sizes at similar coverage, shape and optical layer composition." },
-  { key: "rho_p90", name: "Rho P90", unit: "µm", direction: "larger objects", extreme: "highest",
-    def: "90th percentile of the same object radii. Each object has equal weight. Percentiles use linear interpolation across all eligible objects in the run." },
-  { key: "rho_log_std", name: "Rho Log Std", direction: "lower = narrower spread", extreme: "lowest",
-    def: "Sample standard deviation of ln(1 + Rho/µm), over at least two eligible objects. A narrow spread can occur even when all objects are small." },
-  { key: "coverage_fraction", name: "Coverage Fraction", pct: true, direction: "more projected coverage", extreme: "highest",
-    def: "Mean across selected images of optically segmented growth pixels divided by valid image pixels. A retained main mosaic counts its valid area once, excluding transparent gaps. Thick regions or residue can raise this optical estimate. Assess continuity and layer composition separately." },
-  { key: "count_density", name: "Count Density", unit: "mm⁻²", direction: "interpret with size and coverage",
-    def: "Detected objects per mm² of valid analysis area, averaged across selected images. A main mosaic contributes one nonduplicated analysis area. Counts include objects that touch a boundary. Overlapping objects, coalescence and the smallest detectable feature affect counts." },
-  { key: "monolayer_dominance", name: "Monolayer Dominance", pct: true, direction: "higher at comparable coverage", extreme: "highest", layer: true,
-    def: "Monolayer-like area divided by classified growth area. Read alongside the unknown-area fraction and total coverage. A valid optical layer map and positive classified growth area are required." },
-  { key: "multilayer_fraction_of_growth", name: "Multilayer Fraction of Growth", pct: true, direction: "lower at comparable coverage", extreme: "lowest", layer: true,
-    def: "Multilayer-like area divided by classified growth area. It complements Monolayer Dominance when both are defined. These optical classes depend on contrast, exposure and substrate." },
-  { key: "solidity", name: "Solidity", direction: "higher = more convex", extreme: "highest",
-    def: "Mean of object area divided by convex hull area for complete objects. Values near 1 indicate little concavity." },
-  { key: "roughness", name: "Roughness", direction: "lower = smoother contour", extreme: "lowest",
-    def: "Mean of max(0, perimeter / convex hull perimeter − 1) for complete objects. This measures a two-dimensional contour at the image resolution." },
-  { key: "gamma", name: "Gamma", direction: "depends on shape goal",
-    def: "Mean of 0.5 × Gamma Tri + 0.5 × (1 − Solidity) for complete objects, clipped to [0, 1]. Low values favour convex shapes that fill their smallest enclosing triangle." },
-];
-
-const OTHER_METRICS = [
-  { key: "rho_mean", name: "Mean Rho", unit: "µm", def: "Arithmetic mean of the eligible objects’ mean contour radii." },
-  { key: "rho_std", name: "Rho Std", unit: "µm", def: "Sample standard deviation of Rho across at least two eligible objects." },
-  { key: "rho_p10", name: "Rho P10", unit: "µm", def: "10th percentile of eligible object radii. Sensitive to the small-object detection limit." },
-  { key: "rho_p95", name: "Rho P95", unit: "µm", def: "95th percentile of eligible object radii. Inspect large objects for merging and truncation." },
-  { key: "rho_top3_median", name: "Rho Top3 Median", unit: "µm", def: "Median of the three largest eligible radii, using all available radii if fewer than three qualify." },
-  { key: "rho_max_observed", name: "Rho Max Observed", unit: "µm", def: "Largest eligible object radius observed in the run. One extreme observation can determine this value." },
-  { key: "small_flake_fraction", name: "Small Flake Fraction", pct: true, def: "Share of eligible objects with Rho below 5 µm, by count." },
-  { key: "feret_max_mean", name: "Mean Feret Max", unit: "µm", def: "Mean of the largest visible spans of eligible objects. Each span is the greatest distance between two convex hull vertices." },
-  { key: "mean_count", name: "Count per View", def: "Mean number of detected objects per selected image. A retained main mosaic contributes one image spanning multiple original views. Compare only with the same image area and detection settings; use densities when image areas differ." },
-  { key: "counting_frame_density", name: "Counting Frame Density", unit: "mm⁻²", def: "Mean of the number of object centroids in the valid part of an inset counting frame divided by that valid area in mm². The default inset is 2% of the shorter image side rounded to pixels, with a minimum of 2 pixels." },
-  { key: "unknown_layer_area_ratio", name: "Unknown Layer Area", pct: true, def: "Area assigned to the unknown class divided by the entire analysed layer-map area. A missing layer map leaves this quantity unavailable." },
-  { key: "gamma_tri", name: "Gamma Tri", def: "Mean of 1 − object area / minimum enclosing triangle area for complete objects, clipped to [0, 1] per object." },
-  { key: "gamma_std", name: "Gamma Std", def: "Sample standard deviation of Gamma across at least two complete objects." },
-  { key: "circularity", name: "Circularity", def: "Mean of 4π × area / perimeter² for complete objects, clipped to [0, 1] per object. Values near 1 indicate round shapes." },
-  { key: "aspect_ratio", name: "Aspect Ratio", def: "Mean major-to-minor axis ratio of complete objects. Axes come from a fitted ellipse, or the minimum-area bounding rectangle when the ellipse cannot be fitted reliably." },
-  { key: "anisotropy", name: "Anisotropy", def: "Mean of 1 − 1 / aspect ratio for complete objects. Values near 0 describe nearly equal projected axes." },
-];
-const FIELDS = [...METRICS, ...OTHER_METRICS];
-
 function parseCSV(text) {
   // Quoted commas, quotes and newlines are allowed in run notes.
   const records = [];
@@ -165,105 +202,200 @@ function parseCSV(text) {
 }
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-function fmt(v, m) {
+const VERSION = "v2.4";
+const SOP = "salt_assisted_current_v1";
+const total = {key: "objective_score", name: "Total morphology score", score: true};
+const components = [
+  {key: "size_score", name: "Size", weight: "0.40"},
+  {key: "sparsity_score", name: "Sparsity", weight: "0.18"},
+  {key: "coverage_score", name: "Coverage", weight: "0.08"},
+  {key: "regularity_score", name: "Regularity", weight: "0.10"},
+];
+const inputs = [
+  {key: "rho_p90", name: "Rho P90 (µm)"}, {key: "rho_p50", name: "Rho P50 (µm)"},
+  {key: "rho_p10", name: "Rho P10 (µm)"}, {key: "counting_frame_density", name: "Frame density (mm⁻²)"},
+  {key: "coverage_fraction", name: "Foreground coverage", pct: true},
+  {key: "solidity", name: "Solidity"}, {key: "roughness", name: "Roughness"}, {key: "gamma", name: "Gamma (γ)"},
+];
+const weightShare = {key: "measured_weight_fraction", name: "Measured weight", pct: true};
+const tableMetrics = [...components, weightShare, ...inputs];
+const byId = id => document.getElementById(id);
+const num = value => value == null || value === "" ? null : Number(value);
+const numberFmt = value => value.toLocaleString("en-US", { maximumSignificantDigits: 3 });
+const fmt = (v, m) => {
   if (!Number.isFinite(v)) return "—";
-  const value = m.pct ? v * 100 : v;
-  return value.toLocaleString("en-US", { maximumSignificantDigits: 3 }) + (m.pct ? "%" : "");
-}
-const num = s => (s == null || s === "") ? null : Number(s);
-const metricLabel = m => m.unit ? `${m.name} (${m.unit})` : m.name;
-const isAI = r => (r.design_origin || "").trim().toLowerCase() === "ai";
+  if (m.score) return v.toFixed(6);
+  if (m === weightShare) return (v * 100).toFixed(2) + "%";
+  return m.pct ? numberFmt(v * 100) + "%" : numberFmt(v);
+};
+const isAI = r => r.design_origin === "ai";
 const aiClass = r => isAI(r) ? " ai" : "";
-const runNote = r => [r.note || "", (r.input_mode || "").endsWith("_mosaic") && !(r.note || "").includes("Count per View spans the mosaic")
-  ? "Count per View spans the mosaic; compare densities across different areas." : ""].filter(Boolean).join(" ");
-
-function render(all) {
-  // runs without a growth date (historical runs, date not yet known) come first, in run-number order
-  const runs = all.filter(r => r.run).sort((a, b) => !b.date - !a.date || a.date.localeCompare(b.date) || a.run.localeCompare(b.run));
-  const cur = runs.filter(r => r.metric_version === VERSION);
-  const dated = runs.filter(r => r.date);
-  document.getElementById("sub").textContent = runs.length
-    ? `${runs.length} runs${dated.length ? ` · last run ${dated[dated.length - 1].date}` : ""} · metrics ${VERSION}` : "No runs yet.";
-
-  document.getElementById("panels").innerHTML = METRICS.map(m => {
-    const pts = cur.map((r, x) => ({ x, r, v: num(r[m.key]) })).filter(p => Number.isFinite(p.v));
-    const last = cur.length ? num(cur[cur.length - 1][m.key]) : null;
-    const values = pts.map(p => p.v);
-    const extreme = m.extreme === "highest" ? Math.max(...values) : Math.min(...values);
-    const status = m.layer ? "Optical layer identification is under development. These measurements and Unknown Layer Area are unavailable (—)." : "No eligible measurement.";
-    return `<section>
-      <div class="head"><h2>${esc(metricLabel(m))} <span class="muted">· ${esc(m.direction)}</span></h2>
-      <div class="vals"><div><b${cur.length && isAI(cur[cur.length - 1]) ? ' class="ai-mark"' : ""}>${fmt(last, m)}</b><span>latest</span></div>${pts.length && m.extreme ? `<div><b>${fmt(extreme, m)}</b><span>${m.extreme}</span></div>` : ""}</div></div>
-      ${pts.length ? chart(pts, cur, m) : `<p class="muted">${status}</p>`}</section>`;
-  }).join("");
-
-  document.getElementById("defs").innerHTML = FIELDS.map(m => `<dt>${esc(metricLabel(m))}</dt><dd>${esc(m.def)}</dd>`).join("");
-  document.getElementById("thead").innerHTML = `<tr><th>Date</th><th>Run</th>${FIELDS.map(m => `<th>${esc(metricLabel(m))}</th>`).join("")}<th>Metrics</th><th>Note</th></tr>`;
-  document.getElementById("rows").innerHTML = runs.slice().reverse().map(r =>
-    `<tr><td>${esc(r.date || "—")}</td><td${isAI(r) ? ' class="ai-mark"' : ""}>${esc(r.run)}${isAI(r) ? '<span class="ai-badge" title="AI-designed temperature program">AI</span>' : ""}</td>${FIELDS.map(m => `<td>${fmt(r.metric_version === VERSION ? num(r[m.key]) : null, m)}</td>`).join("")}<td>${esc(r.metric_version)}</td><td class="note">${esc(runNote(r))}</td></tr>`).join("");
-  bindTips();
+const missingText = r => r.score_missing_reason || "Insufficient measured weight.";
+const statusText = r => r.status === "unavailable" ? "Unavailable" : r.status === "partial" ? "Partial" : "Complete";
+function points(runs, m) {
+  return runs.map((r, x) => ({x, r, v: num(r[m.key])})).filter(p => Number.isFinite(num(p.r.objective_score)) && Number.isFinite(p.v));
 }
 
 function chart(pts, runs, m) {
-  const W = 680, H = 180, L = 52, R = 20, T = 16, B = 40;
-  const n = Math.max(runs.length - 1, 1);
-  const sx = x => L + x / n * (W - L - R);
+  const narrow = matchMedia("(max-width: 480px)").matches;
+  const W = narrow ? 340 : 680, H = narrow ? 155 : 180;
+  const L = narrow ? 40 : 52, R = narrow ? 26 : 29, T = 17, B = 45;
+  const sx = x => L + x / Math.max(runs.length - 1, 1) * (W - L - R);
   const top = Math.max(...pts.map(p => p.v)) * 1.1 || 1;
-  let step = 1;
-  outer: for (let e = -4; e < 7; e++) for (const k of [1, 2, 2.5, 5]) { if (k * 10 ** e * 4 >= top) { step = k * 10 ** e; break outer; } }
+  const magnitude = 10 ** Math.floor(Math.log10(top / 4));
+  const autoStep = [1, 2, 2.5, 5, 10].find(k => k * magnitude * 4 >= top) * magnitude;
+  const step = Math.min(0.25, autoStep); // Scores have an upper bound of 1.
   const sy = v => H - B - v / (step * 4) * (H - T - B);
-
-  let g = "";
+  const g = [];
   for (let i = 0; i <= 4; i++) {
-    const y = sy(step * i);
-    g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text class="tick" x="${L - 6}" y="${y + 4}" text-anchor="end">${fmt(step * i, m)}</text>`;
+    const v = step * i, y = sy(v);
+    const tick = m.pct ? numberFmt(v * 100) + "%" : numberFmt(v);
+    g.push(`<line class="grid" x1="${L}" x2="${W-R}" y1="${y}" y2="${y}"/><text class="tick" x="${L-5}" y="${y+4}" text-anchor="end">${tick}</text>`);
   }
-  // x axis = runs in growth-date order (undated first, by run number); two runs on one day stay separate points
-  const every = Math.ceil(runs.length / 8);
+  const every = Math.max(1, Math.ceil((runs.length - 1) / (narrow ? 3 : 7)));
+  const lastIndex = runs.length - 1;
   runs.forEach((r, x) => {
-    if (x % every === 0 || x === runs.length - 1)
-      g += `<text class="tick${aiClass(r)}" x="${sx(x)}" y="${H - 22}" text-anchor="middle">${esc(r.run)}</text><text class="tick" x="${sx(x)}" y="${H - 8}" text-anchor="middle">${esc(r.date.slice(5))}</text>`;
+    if (x !== lastIndex && (x % every !== 0 || (x > 0 && lastIndex - x < every * .65))) return;
+    const anchor = x === lastIndex ? "end" : "middle";
+    const pos = x === lastIndex ? W - 2 : sx(x);
+    g.push(`<text class="tick${aiClass(r)}" x="${pos}" y="${H-19}" text-anchor="${anchor}">${esc(r.run)}</text><text class="tick" x="${pos}" y="${H-5}" text-anchor="${anchor}">${esc(r.date.slice(5))}</text>`);
   });
-  const path = pts.map((p, i) => {
-    const command = i > 0 && pts[i - 1].x === p.x - 1 ? "L" : "M";
-    return `${command}${sx(p.x)},${sy(p.v)}`;
-  }).join(" ");
-  const aiPaths = pts.flatMap((p, i) => {
-    const prev = pts[i - 1];
-    return prev && p.x === prev.x + 1 && isAI(p.r) && isAI(prev.r)
-      ? [`M${sx(prev.x)},${sy(prev.v)} L${sx(p.x)},${sy(p.v)}`] : [];
-  }).join(" ");
-  const line = `<path class="series" d="${path}"/>${aiPaths ? `<path class="series ai" d="${aiPaths}"/>` : ""}`;
-  const dots = pts.map(p => {
-    const title = `${p.r.run}${p.r.date ? ` · ${p.r.date}` : ""}${isAI(p.r) ? " · AI-designed" : ""}`;
-    const tip = esc(JSON.stringify({ t: title, v: `${m.name}: ${fmt(p.v, m)}${m.unit ? " " + m.unit : ""}`, n: runNote(p.r) }));
-    return `<circle class="dot${aiClass(p.r)}" cx="${sx(p.x)}" cy="${sy(p.v)}" r="4.5"/><circle class="hit" cx="${sx(p.x)}" cy="${sy(p.v)}" r="14" data-tip="${tip}"><title>${esc(title)}: ${fmt(p.v, m)}</title></circle>`;
+  let line = "", aiLine = "";
+  pts.forEach((p, i) => {
+    const prev = pts[i-1], adjacent = prev && prev.x + 1 === p.x;
+    line += (adjacent ? "L" : "M") + sx(p.x) + "," + sy(p.v) + " ";
+    if (adjacent && isAI(prev.r) && isAI(p.r)) aiLine += `M${sx(prev.x)},${sy(prev.v)}L${sx(p.x)},${sy(p.v)} `;
+  });
+  g.push(`<path class="series" d="${line}"/><path class="series ai" d="${aiLine}"/>`);
+  function mark(r, x, v, y, missing) {
+    const title = `${r.run} · ${r.date}${isAI(r) ? " · AI-designed" : ""}`;
+    const reading = m.name + " · " + (missing ? "Unavailable" : fmt(v, m));
+    const data = esc(JSON.stringify({title, reading, note: missing ? missingText(r) : ""}));
+    const attrs = m.score ? ` data-score-run="${esc(r.run)}" role="button"` : "";
+    g.push(missing ? `<text class="missing-mark" x="${sx(x)}" y="${y+4}" text-anchor="middle">×</text>` :
+      `<circle class="dot${aiClass(r)}" cx="${sx(x)}" cy="${y}" r="4.5"/>`);
+    g.push(`<circle class="${missing ? "missing-hit" : "hit"}" cx="${sx(x)}" cy="${y}" r="${narrow ? 8 : 12}" data-tip="${data}"${attrs} tabindex="0" aria-label="${esc(title+" · "+reading)}"><title>${esc(title+" · "+reading)}</title></circle>`);
+  }
+  pts.forEach(p => mark(p.r, p.x, p.v, sy(p.v), false));
+  if (m.score) {
+    runs.forEach((r, x) => { if (num(r[m.key]) === null) mark(r, x, null, H - B + 8, true); });
+  } else if (pts.length) {
+    const last = pts[pts.length-1];
+    g.push(`<text class="dlabel${aiClass(last.r)}" x="${sx(last.x)}" y="${sy(last.v)-9}" text-anchor="${last.x >= lastIndex-1 ? "end" : "middle"}">${fmt(last.v, m)}</text>`);
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="${esc(m.name)} by run">${g.join("")}</svg>`;
+}
+
+function render(all, previousSelection) {
+  // Stable sort retains the archive order for runs sharing a growth date.
+  const runs = all.filter(r => r.run && r.metric_version === VERSION && r.sop_id === SOP)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (!runs.length) {
+    byId("sub").textContent = "No confirmed SOP runs with metrics " + VERSION + ".";
+    return;
+  }
+  const scored = points(runs, total);
+  const latest = runs[runs.length - 1];
+  const latestScored = scored.length ? scored[scored.length - 1].r : null;
+  const highest = scored.length ? scored.reduce((a, b) => a.v >= b.v ? a : b) : null;
+  byId("sub").textContent = `${runs.length} confirmed SOP runs · ${scored.length} scored · metrics ${VERSION} · through ${latest.date}`;
+  byId("total-score").hidden = byId("records").hidden = false;
+  byId("score-high-label").textContent = highest ? "Highest · " + highest.r.run : "Highest";
+  byId("score-high").textContent = fmt(highest?.v, total);
+  const select = byId("score-run");
+  select.innerHTML = runs.slice().reverse().map(r =>
+    `<option value="${esc(r.run)}">${esc(r.run)} · ${esc(r.date)}</option>`).join("");
+  select.value = runs.some(r => r.run === previousSelection) ? previousSelection : (latestScored || latest).run;
+  function showScore() {
+    const r = runs.find(row => row.run === select.value);
+    byId("score-which").textContent = `${r === latestScored ? "Latest scored" : "Selected run"} · ${r.run}`;
+    byId("score-number").textContent = fmt(num(r.objective_score), total);
+    byId("score-number").className = isAI(r) ? "ai-mark" : "";
+    const available = Number.isFinite(num(r.objective_score));
+    const weight = (Number(r.measured_weight_fraction) * 100).toFixed(2);
+    const measured = components.filter(c => Number.isFinite(num(r[c.key]))).length;
+    byId("score-status").textContent = available ?
+      `${statusText(r)} total (0–1) · ${measured}/5 components · ${weight}% measured weight` :
+      "Total unavailable. " + missingText(r);
+    const sameDayMissing = runs.filter(row => row !== r && row.date === r.date && !row.objective_score);
+    byId("score-coverage").textContent = sameDayMissing.length ? "Also on " + r.date + " · " +
+      sameDayMissing.map(row => row.run + " unavailable").join(", ") + "." : "";
+    for (const m of components) {
+      const value = byId(m.key);
+      value.textContent = fmt(available ? num(r[m.key]) : null, m);
+      value.className = isAI(r) ? "ai-mark" : "";
+      value.nextElementSibling.textContent = "selected · " + r.run;
+    }
+  }
+  select.onchange = showScore;
+  byId("score-chart").innerHTML = scored.length ? chart(scored, runs, total) : "";
+  byId("panels").innerHTML = components.map(m => {
+    const pts = points(runs, m);
+    const highest = pts.length ? Math.max(...pts.map(p => p.v)) : null;
+    return `<section data-metric="${m.key}">
+      <div class="head"><h2>${esc(m.name)} <span class="muted">· weight ${m.weight}</span></h2>
+        <div class="vals"><div><b id="${m.key}"></b><span></span></div>
+        ${pts.length ? `<div><b>${fmt(highest,m)}</b><span>highest</span></div>` : ""}</div></div>
+      ${pts.length ? chart(pts,runs,m) : '<p class="muted">No eligible measurement.</p>'}</section>`;
   }).join("");
-  const last = pts[pts.length - 1];
-  const label = `<text class="dlabel${aiClass(last.r)}" x="${sx(last.x)}" y="${sy(last.v) - 10}" text-anchor="middle">${fmt(last.v, m)}</text>`;
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(m.name)} by run">${g}${line}${dots}${label}</svg>`;
+  showScore();
+  const headings = ["Date", "Run", total.name, ...tableMetrics.map(m => m.name), "Score status"];
+  byId("thead").innerHTML = "<tr>" + headings.map(s => `<th scope="col">${esc(s)}</th>`).join("") + "</tr>";
+  byId("rows").innerHTML = runs.slice().reverse().map(r => {
+    const available = Number.isFinite(num(r.objective_score));
+    const status = [statusText(r), r.score_missing_reason].filter(Boolean).join(" · ");
+    return `<tr><td>${esc(r.date)}</td><th scope="row"${isAI(r) ? ' class="ai-mark"' : ""}>${esc(r.run)}${isAI(r) ? '<span class="ai-badge">AI</span>' : ""}</th>
+      <td><b>${fmt(num(r.objective_score), total)}</b></td>${tableMetrics.map(m => `<td>${fmt(available ? num(r[m.key]) : null, m)}</td>`).join("")}
+      <td class="note">${esc(status)}</td></tr>`;
+  }).join("");
+  bindTips(select, showScore);
 }
 
-function bindTips() {
-  const tip = document.getElementById("tip");
-  document.querySelectorAll(".hit").forEach(el => {
-    el.addEventListener("pointerenter", () => {
-      const d = JSON.parse(el.dataset.tip);
-      tip.innerHTML = `${esc(d.t)}<br><b>${esc(d.v)}</b>${d.n ? `<br><span style="color:var(--muted)">${esc(d.n)}</span>` : ""}`;
+function bindTips(select, showScore) {
+  const tip = byId("tip");
+  const hide = () => { tip.style.display = "none"; };
+  function position(x, y) {
+    tip.style.left = Math.max(8, Math.min(x + 12, innerWidth - tip.offsetWidth - 8)) + "px";
+    tip.style.top = Math.max(8, Math.min(y + 12, innerHeight - tip.offsetHeight - 8)) + "px";
+  }
+  document.querySelectorAll("[data-tip]").forEach(el => {
+    const d = JSON.parse(el.dataset.tip);
+    function show(x, y) {
+      tip.innerHTML = `${esc(d.title)}<br><b>${esc(d.reading)}</b>${d.note ? `<br>${esc(d.note)}` : ""}`;
       tip.style.display = "block";
-    });
-    el.addEventListener("pointermove", e => {
-      tip.style.left = Math.max(8, Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8)) + "px";
-      tip.style.top = Math.max(8, Math.min(e.clientY + 12, innerHeight - tip.offsetHeight - 8)) + "px";
-    });
-    el.addEventListener("pointerleave", () => tip.style.display = "none");
+      position(x, y);
+    }
+    el.onpointerenter = e => show(e.clientX, e.clientY);
+    el.onpointermove = e => position(e.clientX, e.clientY);
+    el.onpointerleave = el.onblur = hide;
+    el.onfocus = () => {
+      const b = el.getBoundingClientRect();
+      show(b.x + b.width / 2, b.y + b.height / 2);
+    };
+    if (el.dataset.scoreRun) el.onclick = () => { select.value = el.dataset.scoreRun; showScore(); };
+    el.onkeydown = e => {
+      if (e.key === "Escape") hide();
+      if (el.onclick && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault(); el.onclick();
+      }
+    };
   });
 }
 
-fetch("data.csv", { cache: "no-store" })
-  .then(r => r.ok ? r.text() : Promise.reject(r.status))
-  .then(t => render(parseCSV(t)))
-  .catch(() => { document.getElementById("sub").textContent = "Could not load data.csv."; });
+async function start() {
+  let rows;
+  if (location.protocol === "file:") {
+    rows = JSON.parse(byId("snapshot").textContent);
+  } else {
+    const response = await fetch("data.csv", {cache:"no-store"});
+    if (!response.ok) throw new Error("Could not read data.csv.");
+    rows = parseCSV(await response.text());
+  }
+  render(rows);
+  if (location.hash === "#formulas") byId("formulas").open = true;
+  matchMedia("(max-width: 480px)").addEventListener("change", () => render(rows, byId("score-run").value));
+}
+start().catch(() => { byId("sub").textContent = "Could not load the reviewed run data."; });
 </script>
 </body>
 </html>

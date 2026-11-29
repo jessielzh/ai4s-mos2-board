@@ -1,28 +1,21 @@
 # MoS₂ Growth Loop — board
 
-A few numbers per growth run, so everyone can see the trend.
+The [board](index.html) shows a 0–1 optical morphology score for each independent growth run confirmed to follow the current SOP. On November 30, 2026, 14 of 17 runs have a partial score. E087 and E088 have film-like morphology. Individual flakes could not be resolved reliably in 261128.02. All three retain their missing-score reason in [data.csv](data.csv).
 
 ## Adding a run
 
-Edit `data.csv` (on GitHub, open the file, choose the pencil icon, add a line and commit). The page reads this file on load. Follow the existing column order.
+Use one row per confirmed run, with its growth date, run label, `sop_id=salt_assisted_current_v1` and `metric_version=v2.4`. Set `design_origin=ai` for a confirmed AI-designed temperature program. On a web server, the page reads the adjacent CSV. Regenerate the embedded snapshot from the same reviewed rows for offline use.
 
-- `date` — growth date in `YYYY-MM-DD` format. Leave unverified dates empty.
-- `run` — the lab’s run number. The historical rows retain their original IDs, selected magnification and view counts.
-- `design_origin` — write `ai` when the temperature program was designed by artificial intelligence. These runs use the amber accent in the charts and an AI label in **All runs**. All other or unrecorded origins retain the original blue. This label describes the program's origin, not its result or quality; future AI runs use the same field.
-- The ten panels follow the October 28, 2026 optical morphology report. **Metric definitions** gives the units and meaning of every displayed measurement. **All runs** includes the remaining measurable size, density and shape statistics, and the unknown layer area fraction.
-- Store area and count fractions as values from 0 to 1. Write zero for a measured zero and leave unavailable values empty. Optical layer identification is still in development: Monolayer Dominance, Multilayer Fraction of Growth and Unknown Layer Area remain blank, including X1 and X2.
-- `metric_version` — use `v2` for the October 28 definitions and the measurement convention below.
-- `input_mode`, `field_count`, `source_image_count`, `nominal_fov_width_um` and `calibration_status` — retain the measurement input, number of analysed images, number of contributing original photographs, nominal original field width and scale qualification. A main mosaic contributes one analysed image even when it combines many photographs. Nominal field dimensions do not establish the microscope objective or independently validate the physical scale.
-- `note` — record image scale, selected input and any limitation needed to interpret the row. Quote notes containing commas, quotes or line breaks using standard CSV quoting.
-
-The original 53 rows use the selected views from `historical_20261016`. Their v2 numbers are preserved. The archive provides v1 measurements. The original per-image masks were not supplied. v2 reconstructs them from the original images using the historical segmentation method. Recomputed coverage can differ from v1. Rho summaries pool eligible objects at the selected image scale, giving each object equal weight. Complete objects and contours with at most 5% boundary contact relative to their perimeter qualify for size statistics. Shape summaries use objects clear of the image boundary and masked-out pixels. Coverage uses the union of growth-mask pixels divided by valid image pixels. Coverage, count and density are averaged across selected images. Physical sizes and densities depend on the recorded pixel calibration. Compare at the same image scale. Merged regions can register as a single object.
-
-X1 uses four original images at the same nominal 1313.4 × 875.4427 µm field size. Its available mosaics are small, disconnected components, so this row uses the selected original images; their known overlaps are not a spatially deduplicated whole-sample measurement. X2 uses the principal mosaic made from 25 original photographs at a nominal 1312.41 × 874.7811 µm field size. Its overlaps contribute once. The two-photo detached mosaic, three unmatched low-magnification photos and eight higher-magnification photos are excluded from the row. The selected X2 measurement retains the original colours and estimates the background within each source photo's retained region of the mosaic. The first global-background fit produced false seam structures and is not used. A comparison with relative colour correction did not demonstrate an overall segmentation advantage, so the corrected version is retained for comparison rather than selected for this row. Dense parts of X2 still contain merged segmented regions; maximum Rho and large contours must not be read as individual crystal dimensions. Original files and comparison results remain preserved. Gaps and invalid pixels do not contribute to the analysed area. These checks do not establish material accuracy or verified whole-substrate coverage.
-
-For future experiments, prefer an explicitly reviewed and accepted large principal mosaic, excluding unregistered or detached photographs from that measurement. A small two-photo stitch or several disconnected local components do not by themselves establish an eligible main mosaic. Estimate the background within the regions contributed by individual source photos and inspect segmentation at the seams; a single global fit can mistake brightness differences for connected growth. If seam or illumination errors remain, compare a colour-corrected version against its original-colour counterpart on the same geometry and valid area before choosing the measurement input. Retain the original images, original mosaic and comparison results, and record the selected treatment and retained/excluded inputs. Otherwise use selected original images at one recorded image scale. Keep these input choices in the run note. A **Count per View** for one mosaic is the count over that larger mosaic, whereas historical and X1 values are means per original image; use densities for comparisons across these different image areas. Neither stitching nor colour correction establishes accurate segmentation, physical layer identity or whole-substrate coverage.
-
-Only numbers and short run notes belong here. Images, temperature programs and discussion stay elsewhere.
+For a scored run, retain the four component scores, their eight optical inputs and the measured weight fraction. A numeric zero is a measured value. For an unavailable total, record the reason and leave the score and its inputs empty.
 
 ## Changing the metric
 
-After agreement at the weekly meeting, update the metric definitions and `VERSION` in `index.html` and recompute earlier runs with the same measurement convention. The graphs show rows for the current version and leave gaps at unavailable measurements.
+For measured components with scores $s_i$ and weights $w_i$, the v2.4 total is
+
+$$
+W=\sum_i w_i,\qquad T=\frac{W}{0.98}\prod_i\max(s_i,0.001)^{w_i/W}.
+$$
+
+The total requires resolvable isolated flakes and $W\geq 0.49$. The [score formulas](index.html#formulas) give the four component calculations.
+
+For the 14 partial scores, $W=0.40+0.18+0.08+0.10=0.76$ (size, sparsity, coverage, regularity). Monolayer weight 0.22 is unmeasured across these 17 runs. Include the formal monolayer measurement and its component when it contributes to a future total. Version changes to the scoring rules and recalculate applicable runs.
