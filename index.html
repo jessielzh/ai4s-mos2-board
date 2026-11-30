@@ -97,6 +97,13 @@ a { color: var(--series); }
   main { padding-top: 18px; }
   section { padding: 12px; }
 }
+.view-controls { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-top: 6px; }
+.view-controls label { display: inline-flex; align-items: center; gap: 5px; color: var(--ink2); cursor: pointer; }
+.view-controls input { margin: 0; accent-color: var(--series); }
+[data-raw-key] h3 { margin: 0; font-size: 13px; font-weight: 500; }
+[data-raw-key] { padding-top: 6px; }
+[data-raw-key] + [data-raw-key] { margin-top: 12px; border-top: 1px solid var(--line); }
+[data-raw-key] .dlabel { paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
 
 </style>
 </head>
@@ -105,6 +112,10 @@ a { color: var(--series); }
   <p class="eyebrow">AI4S · MoS₂ CVD growth · two-zone temperature program</p>
   <h1>MoS₂ Growth Loop</h1>
   <p class="muted" id="sub" role="status">Loading…</p>
+  <div class="muted view-controls" role="group" aria-label="Display options">
+    <label><input type="checkbox" id="available-only" checked> Scored runs only</label>
+    <label><input type="checkbox" id="raw-values" checked> Show raw measurements</label>
+  </div>
   <section id="total-score" aria-labelledby="score-title" hidden>
     <div class="head score-head">
       <h2 id="score-title">Total morphology score</h2>
@@ -214,10 +225,14 @@ const components = [
   {key: "regularity_score", name: "Regularity", weight: "0.10"},
 ];
 const inputs = [
-  {key: "rho_p90", name: "Rho P90 (µm)"}, {key: "rho_p50", name: "Rho P50 (µm)"},
-  {key: "rho_p10", name: "Rho P10 (µm)"}, {key: "counting_frame_density", name: "Frame density (mm⁻²)"},
-  {key: "coverage_fraction", name: "Foreground coverage", pct: true},
-  {key: "solidity", name: "Solidity"}, {key: "roughness", name: "Roughness"}, {key: "gamma", name: "Gamma (γ)"},
+  {key: "rho_p90", name: "Rho P90 (µm)", group: "size_score", label: "Mean contour radius P90 (µm)"},
+  {key: "rho_p50", name: "Rho P50 (µm)", group: "size_score", label: "Mean contour radius P50 (µm)"},
+  {key: "rho_p10", name: "Rho P10 (µm)", group: "size_score", label: "Mean contour radius P10 (µm)"},
+  {key: "counting_frame_density", name: "Frame density (mm⁻²)", group: "sparsity_score", label: "Counting-frame density (objects/mm²)"},
+  {key: "coverage_fraction", name: "Foreground coverage", pct: true, group: "coverage_score", label: "Foreground coverage (%)"},
+  {key: "solidity", name: "Solidity", group: "regularity_score", label: "Solidity (dimensionless)"},
+  {key: "roughness", name: "Roughness", group: "regularity_score", label: "Roughness (dimensionless)"},
+  {key: "gamma", name: "Gamma (γ)", group: "regularity_score", label: "Gamma (γ, dimensionless)"},
 ];
 const weightShare = {key: "measured_weight_fraction", name: "Measured weight", pct: true};
 const tableMetrics = [...components, weightShare, ...inputs];
@@ -226,7 +241,7 @@ const appearance = [
   {key: "unknown_foreground_fraction", name: "Unknown foreground fraction", fixedPercent: true},
 ];
 const byId = id => document.getElementById(id);
-const num = value => value == null || value === "" ? null : Number(value);
+const num = value => value == null || (typeof value === "string" && !value.trim()) ? null : Number(value);
 const numberFmt = value => value.toLocaleString("en-US", { maximumSignificantDigits: 3 });
 const fmt = (v, m) => {
   if (!Number.isFinite(v)) return "—";
@@ -237,19 +252,21 @@ const fmt = (v, m) => {
 const isAI = r => r.design_origin === "ai";
 const aiClass = r => isAI(r) ? " ai" : "";
 const statusText = r => r.status === "unavailable" ? "Unavailable" : r.status === "partial" ? "Partial" : "Complete";
+const hasScore = r => Number.isFinite(num(r.objective_score));
 function points(runs, m) {
-  return runs.map((r, x) => ({x, r, v: num(r[m.key])})).filter(p => Number.isFinite(num(p.r.objective_score)) && Number.isFinite(p.v));
+  return runs.map((r, x) => ({x, r, v: num(r[m.key])})).filter(p => Number.isFinite(p.v) && (m.group || hasScore(p.r)));
 }
 
 function chart(pts, runs, m) {
   const narrow = matchMedia("(max-width: 480px)").matches;
-  const W = narrow ? 340 : 680, H = narrow ? 155 : 180;
-  const L = narrow ? 40 : 52, R = narrow ? 26 : 29, T = 17, B = 45;
+  const W = narrow ? 340 : 680, H = m.group ? 142 : narrow ? 155 : 180;
+  const L = m.group ? 54 : narrow ? 40 : 52, R = narrow ? 26 : 29, T = 17, B = 45;
   const sx = x => L + x / Math.max(runs.length - 1, 1) * (W - L - R);
-  const top = Math.max(...pts.map(p => p.v)) * 1.1 || 1;
+  const max = pts.length ? Math.max(...pts.map(p => p.v)) : 0;
+  const top = max * (m.group ? 1.05 : 1.1) || 1;
   const magnitude = 10 ** Math.floor(Math.log10(top / 4));
   const autoStep = [1, 2, 2.5, 5, 10].find(k => k * magnitude * 4 >= top) * magnitude;
-  const step = Math.min(0.25, autoStep); // Scores have an upper bound of 1.
+  const step = m.group ? autoStep : Math.min(0.25, autoStep);
   const sy = v => H - B - v / (step * 4) * (H - T - B);
   const g = [];
   for (let i = 0; i <= 4; i++) {
@@ -274,7 +291,7 @@ function chart(pts, runs, m) {
   g.push(`<path class="series" d="${line}"/><path class="series ai" d="${aiLine}"/>`);
   function mark(r, x, v, y, missing) {
     const title = `${r.run} · ${r.date}${isAI(r) ? " · AI-designed" : ""}`;
-    const reading = m.name + " · " + (missing ? "Unavailable" : fmt(v, m));
+    const reading = (m.label || m.name) + " · " + (missing ? "Unavailable" : fmt(v, m));
     const data = esc(JSON.stringify({title, reading, note: r.measurement_object}));
     const attrs = m.score ? ` data-score-run="${esc(r.run)}" role="button"` : "";
     g.push(missing ? `<text class="missing-mark" x="${sx(x)}" y="${y+4}" text-anchor="middle">×</text>` :
@@ -283,31 +300,52 @@ function chart(pts, runs, m) {
   }
   pts.forEach(p => mark(p.r, p.x, p.v, sy(p.v), false));
   if (m.score) {
-    runs.forEach((r, x) => { if (num(r[m.key]) === null) mark(r, x, null, H - B + 8, true); });
+    runs.forEach((r, x) => { if (!hasScore(r)) mark(r, x, null, H - B + 8, true); });
   } else if (pts.length) {
     const last = pts[pts.length-1];
     g.push(`<text class="dlabel${aiClass(last.r)}" x="${sx(last.x)}" y="${sy(last.v)-9}" text-anchor="${last.x >= lastIndex-1 ? "end" : "middle"}">${fmt(last.v, m)}</text>`);
   }
-  return `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="${esc(m.name)} by run">${g.join("")}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="${esc(m.label || m.name)} by run">${g.join("")}</svg>`;
+}
+
+function metricSeries(runs, m, heading) {
+  const pts = points(runs, m);
+  const highest = pts.length ? Math.max(...pts.map(p => p.v)) : null;
+  return `<div class="head">${heading}
+    <div class="vals"><div><b class="selected-value" id="${m.key}"></b><span></span></div>
+    ${pts.length ? `<div><b>${fmt(highest,m)}</b><span>highest</span></div>` : ""}</div></div>
+    ${pts.length ? chart(pts,runs,m) : '<p class="muted">No eligible measurement.</p>'}`;
 }
 
 function render(all, previousSelection) {
   // Stable sort retains the archive order for runs sharing a growth date.
-  const runs = all.filter(r => r.run && r.metric_version === VERSION && r.sop_id === SOP)
+  const confirmed = all.filter(r => r.run && r.metric_version === VERSION && r.sop_id === SOP)
     .sort((a, b) => a.date.localeCompare(b.date));
+  const availableOnly = byId("available-only").checked;
+  const raw = byId("raw-values").checked;
+  const runs = availableOnly ? confirmed.filter(hasScore) : confirmed;
+  byId("tip").style.display = "none";
+  byId("all-runs").querySelector("summary").textContent = availableOnly ? "Scored runs" : "All runs";
+  byId("records").hidden = false;
+  const select = byId("score-run");
   if (!runs.length) {
-    byId("sub").textContent = "No confirmed SOP runs with morphology score v4.";
+    byId("sub").textContent = confirmed.length ?
+      `0 of ${confirmed.length} confirmed SOP runs shown · No scored runs. Clear “Scored runs only” to view all runs.` :
+      "No confirmed SOP runs with metrics v2.4.";
+    byId("total-score").hidden = true;
+    for (const id of ["score-run", "score-chart", "panels", "rows"]) byId(id).replaceChildren();
     return;
   }
   const scored = points(runs, total);
   const latest = runs[runs.length - 1];
   const latestScored = scored.length ? scored[scored.length - 1].r : null;
   const highest = scored.length ? scored.reduce((a, b) => a.v >= b.v ? a : b) : null;
-  byId("sub").textContent = `${runs.length} confirmed SOP runs · ${scored.length} scored · ${runs.length - scored.length} missing · morphology score v4 · through ${latest.date}`;
-  byId("total-score").hidden = byId("records").hidden = false;
+  const count = availableOnly ? `${runs.length} of ${confirmed.length} confirmed SOP runs shown` :
+    `${runs.length} confirmed SOP runs · ${scored.length} scored · ${runs.length - scored.length} missing`;
+  byId("sub").textContent = `${count} · metrics v2.4 · through ${latest.date}`;
+  byId("total-score").hidden = false;
   byId("score-high-label").textContent = highest ? "Highest · " + highest.r.run : "Highest";
   byId("score-high").textContent = fmt(highest?.v, total);
-  const select = byId("score-run");
   select.innerHTML = runs.slice().reverse().map(r =>
     `<option value="${esc(r.run)}">${esc(r.run)} · ${esc(r.date)}</option>`).join("");
   select.value = runs.some(r => r.run === previousSelection) ? previousSelection : (latestScored || latest).run;
@@ -316,32 +354,30 @@ function render(all, previousSelection) {
     byId("score-which").textContent = `${r === latestScored ? "Latest scored" : "Selected run"} · ${r.run}`;
     byId("score-number").textContent = fmt(num(r.objective_score), total);
     byId("score-number").className = isAI(r) ? "ai-mark" : "";
-    const available = Number.isFinite(num(r.objective_score));
+    const available = hasScore(r);
     const weight = (Number(r.measured_weight_fraction) * 100).toFixed(2);
     const measured = components.filter(c => Number.isFinite(num(r[c.key]))).length;
     byId("score-status").textContent = available ?
       `${statusText(r)} total (0–1) · ${measured}/5 components · ${weight}% measured weight · ${r.measurement_object}` :
       "Total unavailable · " + r.measurement_object;
-    const sameDayMissing = runs.filter(row => row !== r && row.date === r.date && !Number.isFinite(num(row.objective_score)));
+    const sameDayMissing = runs.filter(row => row !== r && row.date === r.date && !hasScore(row));
     byId("score-coverage").textContent = sameDayMissing.length ? "Also on " + r.date + " · " +
       sameDayMissing.map(row => row.run + " unavailable").join(", ") + "." : "";
-    for (const m of components) {
+    for (const m of raw ? inputs : components) {
       const value = byId(m.key);
-      value.textContent = fmt(available ? num(r[m.key]) : null, m);
-      value.className = isAI(r) ? "ai-mark" : "";
+      value.textContent = fmt(raw || available ? num(r[m.key]) : null, m);
+      value.classList.toggle("ai-mark", isAI(r));
       value.nextElementSibling.textContent = "selected · " + r.run;
     }
   }
   select.onchange = showScore;
-  byId("score-chart").innerHTML = scored.length ? chart(scored, runs, total) : "";
+  byId("score-chart").innerHTML = chart(scored, runs, total);
   byId("panels").innerHTML = components.map(m => {
-    const pts = points(runs, m);
-    const highest = pts.length ? Math.max(...pts.map(p => p.v)) : null;
-    return `<section data-metric="${m.key}">
-      <div class="head"><h2>${esc(m.name)} <span class="muted">· weight ${m.weight}</span></h2>
-        <div class="vals"><div><b id="${m.key}"></b><span></span></div>
-        ${pts.length ? `<div><b>${fmt(highest,m)}</b><span>highest</span></div>` : ""}</div></div>
-      ${pts.length ? chart(pts,runs,m) : '<p class="muted">No eligible measurement.</p>'}</section>`;
+    const heading = `<h2>${esc(m.name)} <span class="muted">· weight ${m.weight}</span></h2>`;
+    const content = raw ? heading + inputs.filter(input => input.group === m.key).map(input =>
+      `<div data-raw-key="${input.key}">${metricSeries(runs, input, `<h3>${esc(input.label)}</h3>`)}</div>`
+    ).join("") : metricSeries(runs, m, heading);
+    return `<section data-metric="${m.key}">${content}</section>`;
   }).join("");
   showScore();
   const headings = ["Date", "Run", "Measurement object", total.name, ...tableMetrics.map(m => m.name),
@@ -397,7 +433,9 @@ async function start() {
   }
   render(rows);
   if (location.hash === "#formulas") byId("formulas").open = true;
-  matchMedia("(max-width: 480px)").addEventListener("change", () => render(rows, byId("score-run").value));
+  const refresh = () => render(rows, byId("score-run").value);
+  for (const id of ["available-only", "raw-values"]) byId(id).addEventListener("change", refresh);
+  matchMedia("(max-width: 480px)").addEventListener("change", refresh);
 }
 start().catch(() => { byId("sub").textContent = "Could not load the reviewed run data."; });
 </script>
